@@ -20,8 +20,9 @@ def get_db():
         db.close()
 
 @app.get("/")
+@app.get("/")
 def read_root():
-    return {"status": "UniServer / UniCarShare server is running securely!"}
+    return FileResponse("static/index.html")
 
 @app.get("/api/check-user/{telegram_id}")
 def check_user(telegram_id: str, db: Session = Depends(get_db)):
