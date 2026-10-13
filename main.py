@@ -20,7 +20,6 @@ def get_db():
         db.close()
 
 @app.get("/")
-@app.get("/")
 def read_root():
     return FileResponse("static/index.html")
 
