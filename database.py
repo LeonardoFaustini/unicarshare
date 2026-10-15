@@ -1,15 +1,23 @@
+import os
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
-# Creiamo un database locale chiamato "univeride.db" nella cartella del progetto
-SQLALCHEMY_DATABASE_URL = "sqlite:///./univeride.db"
+# Legge la variabile d'ambiente 'DATABASE_URL' impostata su Render, 
+# altrimenti usa SQLite locale per i test sul tuo PC.
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./univeride.db")
 
-# L'engine gestisce la connessione fisica al database
-# (check_same_thread=False serve solo per SQLite in ambiente Python)
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
-)
+# Correzione di compatibilità per alcune stringhe di connessione PostgreSQL
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+# Configuriamo l'engine in base al tipo di database (PostgreSQL o SQLite)
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(
+        DATABASE_URL, connect_args={"check_same_thread": False}
+    )
+else:
+    engine = create_engine(DATABASE_URL)
 
 # La SessionLocal sarà la "porta" che useremo per fare le query
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
