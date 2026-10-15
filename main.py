@@ -33,7 +33,7 @@ def send_email_otp(to_email: str, otp_code: str):
     smtp_user = os.getenv("SMTP_USER")
     smtp_pass = os.getenv("SMTP_PASS")
 
-    # Fallback su console/log se le credenziali non sono presenti
+    # Fallback su log se le credenziali non sono presenti
     if not smtp_user or not smtp_pass:
         print(f"[OTP DEV MODE] Nessun account SMTP configurato. Codice per {to_email}: {otp_code}")
         return False
@@ -59,9 +59,14 @@ def send_email_otp(to_email: str, otp_code: str):
         print(f"[ERRORE SMTP] Impossibile inviare email a {to_email}: {e}")
         return False
 
-@app.get("/")
+# Gestisce sia GET che HEAD per superare l'health check di Render
+@app.api_route("/", methods=["GET", "HEAD"])
 def read_root():
     return FileResponse("static/index.html")
+
+@app.api_route("/healthz", methods=["GET", "HEAD"])
+def health_check():
+    return {"status": "ok"}
 
 @app.get("/api/check-user/{telegram_id}")
 def check_user(telegram_id: str, db: Session = Depends(get_db)):
@@ -95,7 +100,6 @@ def register_user(
     otp_code = f"{random.randint(100000, 999999)}"
     otp_expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=10)
 
-    # Stampa di backup visibile sempre nei log
     print(f"\n==========================================")
     print(f" [OTP CODE] Per {email} -> CODICE: {otp_code}")
     print(f"==========================================\n")
@@ -123,7 +127,6 @@ def register_user(
     
     db.commit()
 
-    # Tentativo di invio email reale
     email_sent = send_email_otp(email, otp_code)
     
     msg_feedback = "Codice inviato alla tua email universitaria!" if email_sent else "Codice OTP generato (controlla i log)."
@@ -138,7 +141,6 @@ def verify_otp(telegram_id: str, otp: str, db: Session = Depends(get_db)):
     if not user.otp_code or user.otp_code != otp:
         raise HTTPException(status_code=400, detail="Codice OTP errato.")
     
-    # Controllo scadenza normalizzato in UTC
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     user_exp = user.otp_expires_at
     if user_exp and user_exp.tzinfo is None:
