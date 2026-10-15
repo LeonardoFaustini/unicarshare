@@ -1,11 +1,17 @@
+import os
+import random
+import datetime
+import smtplib
+from email.message import EmailMessage
+
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-import models, database
-import datetime
-import random
 
+import models, database
+
+# Crea le tabelle nel database se non esistono
 models.Base.metadata.create_all(bind=database.engine)
 
 app = FastAPI()
@@ -19,6 +25,39 @@ def get_db():
         yield db
     finally:
         db.close()
+
+# Funzione per invio email tramite SMTP standard (es. Gmail)
+def send_email_otp(to_email: str, otp_code: str):
+    smtp_server = os.getenv("SMTP_SERVER", "smtp.gmail.com")
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user = os.getenv("SMTP_USER")
+    smtp_pass = os.getenv("SMTP_PASS")
+
+    # Fallback su console/log se le credenziali non sono presenti
+    if not smtp_user or not smtp_pass:
+        print(f"[OTP DEV MODE] Nessun account SMTP configurato. Codice per {to_email}: {otp_code}")
+        return False
+
+    msg = EmailMessage()
+    msg["Subject"] = "Il tuo codice di verifica UniCarShare"
+    msg["From"] = f"UniCarShare <{smtp_user}>"
+    msg["To"] = to_email
+    msg.set_content(
+        f"Ciao!\n\n"
+        f"Il tuo codice di verifica monouso è: {otp_code}\n\n"
+        f"Il codice è valido per 10 minuti. Non condividerlo con nessuno.\n\n"
+        f"Team UniCarShare"
+    )
+
+    try:
+        with smtplib.SMTP(smtp_server, smtp_port, timeout=10) as server:
+            server.starttls()
+            server.login(smtp_user, smtp_pass)
+            server.send_message(msg)
+        return True
+    except Exception as e:
+        print(f"[ERRORE SMTP] Impossibile inviare email a {to_email}: {e}")
+        return False
 
 @app.get("/")
 def read_root():
@@ -40,15 +79,23 @@ def check_user(telegram_id: str, db: Session = Depends(get_db)):
     return {"registered": False}
 
 @app.post("/api/register")
-def register_user(telegram_id: str, full_name: str, university: str, email: str, telegram_username: str = None, db: Session = Depends(get_db)):
+def register_user(
+    telegram_id: str, 
+    full_name: str, 
+    university: str, 
+    email: str, 
+    telegram_username: str = None, 
+    db: Session = Depends(get_db)
+):
     if not email.endswith(("@studenti.unitn.it", "@unitn.it", "@studenti.univr.it", "@univr.it", "@studenti.unipd.it", "@unipd.it")) and not email.startswith("test_"):
         raise HTTPException(status_code=400, detail="Dominio email non valido o non istituzionale.")
 
     existing_user = db.query(models.User).filter(models.User.telegram_id == telegram_id).first()
     
     otp_code = f"{random.randint(100000, 999999)}"
-    otp_expires = datetime.datetime.utcnow() + datetime.timedelta(minutes=10)
+    otp_expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=10)
 
+    # Stampa di backup visibile sempre nei log
     print(f"\n==========================================")
     print(f" [OTP CODE] Per {email} -> CODICE: {otp_code}")
     print(f"==========================================\n")
@@ -75,7 +122,12 @@ def register_user(telegram_id: str, full_name: str, university: str, email: str,
         db.add(new_user)
     
     db.commit()
-    return {"message": "OTP inviato con successo (controlla il terminale di VS Code)"}
+
+    # Tentativo di invio email reale
+    email_sent = send_email_otp(email, otp_code)
+    
+    msg_feedback = "Codice inviato alla tua email universitaria!" if email_sent else "Codice OTP generato (controlla i log)."
+    return {"message": msg_feedback}
 
 @app.post("/api/verify-otp")
 def verify_otp(telegram_id: str, otp: str, db: Session = Depends(get_db)):
@@ -86,7 +138,13 @@ def verify_otp(telegram_id: str, otp: str, db: Session = Depends(get_db)):
     if not user.otp_code or user.otp_code != otp:
         raise HTTPException(status_code=400, detail="Codice OTP errato.")
     
-    if user.otp_expires_at and datetime.datetime.utcnow() > user.otp_expires_at:
+    # Controllo scadenza normalizzato in UTC
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    user_exp = user.otp_expires_at
+    if user_exp and user_exp.tzinfo is None:
+        user_exp = user_exp.replace(tzinfo=datetime.timezone.utc)
+
+    if user_exp and now_utc > user_exp:
         raise HTTPException(status_code=400, detail="Codice OTP scaduto.")
 
     user.is_verified = True
@@ -96,7 +154,13 @@ def verify_otp(telegram_id: str, otp: str, db: Session = Depends(get_db)):
     return {"success": True, "message": "Account verificato con successo!"}
 
 @app.post("/api/update-profile")
-def update_profile(telegram_id: str, home_city: str, study_city: str, preferred_payment: str, db: Session = Depends(get_db)):
+def update_profile(
+    telegram_id: str, 
+    home_city: str, 
+    study_city: str, 
+    preferred_payment: str, 
+    db: Session = Depends(get_db)
+):
     user = db.query(models.User).filter(models.User.telegram_id == telegram_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Utente non trovato.")
@@ -107,14 +171,13 @@ def update_profile(telegram_id: str, home_city: str, study_city: str, preferred_
     db.commit()
     return {"success": True, "message": "Profilo aggiornato con successo!"}
 
-
 @app.post("/api/create-ride")
 def create_ride(
     telegram_id: str, 
     departure_city: str, 
-    departure_province: str,
+    departure_province: str, 
     destination_city: str, 
-    destination_province: str,
+    destination_province: str, 
     departure_time: str, 
     available_seats: int, 
     db: Session = Depends(get_db)
@@ -137,10 +200,13 @@ def create_ride(
     return {"success": True, "message": "Passaggio pubblicato con successo!"}
 
 @app.get("/api/search-rides")
-def search_rides(departure_prov: str = None, destination_prov: str = None, db: Session = Depends(get_db)):
+def search_rides(
+    departure_prov: str = None, 
+    destination_prov: str = None, 
+    db: Session = Depends(get_db)
+):
     query = db.query(models.Ride)
     
-    # Filtro principale basato sulla Provincia (obbligatorio o flessibile)
     if departure_prov:
         query = query.filter(models.Ride.departure_province.ilike(f"%{departure_prov.strip()}%"))
     if destination_prov:
