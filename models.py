@@ -32,3 +32,12 @@ class Ride(Base):
     destination_province = Column(String, nullable=False) # Nuova provincia di destinazione
     departure_time = Column(DateTime, nullable=False)
     available_seats = Column(Integer, nullable=False)
+
+class OTPVerification(Base):
+    __tablename__ = "otp_verifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, index=True, nullable=False)
+    code = Column(String(6), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    is_used = Column(Boolean, default=False)
