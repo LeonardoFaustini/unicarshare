@@ -1,8 +1,9 @@
 import os
 import random
 import datetime
-import smtplib
-from email.message import EmailMessage
+import json
+import urllib.request
+import urllib.error
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -16,7 +17,7 @@ models.Base.metadata.create_all(bind=database.engine)
 
 app = FastAPI()
 
-# Montiamo la cartella static per servire la Mini App
+# Serviamo la cartella static per la Mini App
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 def get_db():
@@ -26,40 +27,52 @@ def get_db():
     finally:
         db.close()
 
-# Funzione per invio email tramite SMTP standard (es. Gmail)
+# Invio email tramite API REST HTTPS di Brevo (porta 443, mai bloccata da Render)
 def send_email_otp(to_email: str, otp_code: str):
-    smtp_server = os.getenv("SMTP_SERVER", "smtp.gmail.com")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_user = os.getenv("SMTP_USER")
-    smtp_pass = os.getenv("SMTP_PASS")
+    api_key = os.getenv("BREVO_API_KEY")
+    sender_email = os.getenv("BREVO_SENDER")
 
-    # Fallback su log se le credenziali non sono presenti
-    if not smtp_user or not smtp_pass:
-        print(f"[OTP DEV MODE] Nessun account SMTP configurato. Codice per {to_email}: {otp_code}")
+    if not api_key or not sender_email:
+        print(f"[OTP DEV MODE] Brevo non configurato (manca BREVO_API_KEY o BREVO_SENDER). Codice per {to_email}: {otp_code}")
         return False
 
-    msg = EmailMessage()
-    msg["Subject"] = "Il tuo codice di verifica UniCarShare"
-    msg["From"] = f"UniCarShare <{smtp_user}>"
-    msg["To"] = to_email
-    msg.set_content(
-        f"Ciao!\n\n"
-        f"Il tuo codice di verifica monouso è: {otp_code}\n\n"
-        f"Il codice è valido per 10 minuti. Non condividerlo con nessuno.\n\n"
-        f"Team UniCarShare"
-    )
+    url = "https://api.brevo.com/v3/smtp/email"
+    headers = {
+        "accept": "application/json",
+        "api-key": api_key.strip(),
+        "content-type": "application/json"
+    }
+    payload = {
+        "sender": {"name": "UniCarShare", "email": sender_email.strip()},
+        "to": [{"email": to_email.strip()}],
+        "subject": "Il tuo codice di verifica UniCarShare",
+        "htmlContent": (
+            f"<html><body style='font-family: Arial, sans-serif; padding: 20px; color: #333;'>"
+            f"<h2>Benvenuto in UniCarShare! 🚗</h2>"
+            f"<p>Ecco il tuo codice di verifica temporaneo per completare la registrazione:</p>"
+            f"<div style='font-size: 28px; font-weight: bold; letter-spacing: 5px; color: #007bff; margin: 20px 0;'>"
+            f"{otp_code}"
+            f"</div>"
+            f"<p>Questo codice scade tra <b>10 minuti</b>.</p>"
+            f"<p style='color: #888; font-size: 12px; margin-top: 30px;'>Se non hai richiesto tu questo codice, puoi ignorare questo messaggio.</p>"
+            f"</body></html>"
+        )
+    }
 
     try:
-        with smtplib.SMTP(smtp_server, smtp_port, timeout=10) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_pass)
-            server.send_message(msg)
-        return True
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return response.status in (200, 201)
+    except urllib.error.HTTPError as e:
+        error_body = e.read().decode()
+        print(f"[ERRORE BREVO HTTP {e.code}] {error_body}")
+        return False
     except Exception as e:
-        print(f"[ERRORE SMTP] Impossibile inviare email a {to_email}: {e}")
+        print(f"[ERRORE BREVO] {e}")
         return False
 
-# Gestisce sia GET che HEAD per superare l'health check di Render
+# Gestione GET e HEAD per l'health check di Render
 @app.api_route("/", methods=["GET", "HEAD"])
 def read_root():
     return FileResponse("static/index.html")
@@ -92,7 +105,8 @@ def register_user(
     telegram_username: str = None, 
     db: Session = Depends(get_db)
 ):
-    if not email.endswith(("@studenti.unitn.it", "@unitn.it", "@studenti.univr.it", "@univr.it", "@studenti.unipd.it", "@unipd.it")) and not email.startswith("test_"):
+    valid_domains = ("@studenti.unitn.it", "@unitn.it", "@studenti.univr.it", "@univr.it", "@studenti.unipd.it", "@unipd.it")
+    if not email.endswith(valid_domains) and not email.startswith("test_"):
         raise HTTPException(status_code=400, detail="Dominio email non valido o non istituzionale.")
 
     existing_user = db.query(models.User).filter(models.User.telegram_id == telegram_id).first()
