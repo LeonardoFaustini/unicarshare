@@ -188,6 +188,7 @@ def update_profile(
     return {"success": True, "message": "Profilo aggiornato con successo!"}
 
 @app.post("/api/create-ride")
+@app.post("/api/create-ride")
 def create_ride(
     telegram_id: str, 
     departure_city: str, 
@@ -196,6 +197,7 @@ def create_ride(
     destination_province: str, 
     departure_time: str, 
     available_seats: int, 
+    payment_method: str = "Contanti", # <-- Parametro con default
     db: Session = Depends(get_db)
 ):
     user = db.query(models.User).filter(models.User.telegram_id == telegram_id).first()
@@ -209,12 +211,13 @@ def create_ride(
         destination_city=destination_city,
         destination_province=destination_province.upper(),
         departure_time=datetime.datetime.fromisoformat(departure_time),
-        available_seats=available_seats
+        available_seats=available_seats,
+        payment_method=payment_method or "Contanti" # <-- Salvato nel passaggio
     )
     db.add(new_ride)
     db.commit()
     return {"success": True, "message": "Passaggio pubblicato con successo!"}
-
+    
 @app.get("/api/search-rides")
 def search_rides(
     departure_prov: str = None, 
@@ -252,7 +255,7 @@ def search_rides(
             "available_seats": r.available_seats,
             "driver_name": safe_name,
             "driver_university": driver.university if driver else "",
-            "driver_payment": driver.preferred_payment if driver else "Contanti",
+            "payment_method": r.payment_method or "Contanti", # <-- Usa il metodo specifico del passaggio
             "driver_telegram": driver.telegram_username if driver and driver.telegram_username else None
         })
         
