@@ -630,18 +630,25 @@
             const destinationProv = document.getElementById('destinationProv').value.trim();
             const departureTime = document.getElementById('departureTime').value;
             const availableSeats = document.getElementById('availableSeats').value;
-            const ridePayment = document.getElementById('ridePayment')?.value || "Contanti";
-
+        
+            // --- MODIFICA QUI: legge tutte le checkbox selezionate ---
+            const checkedBoxes = Array.from(document.querySelectorAll('input[name="ridePaymentOpt"]:checked'));
+            let ridePayment = checkedBoxes.map(cb => cb.value).join(", ");
+            if (!ridePayment) {
+                ridePayment = "Contanti"; // Default di sicurezza se non spunta nulla
+            }
+            // ---------------------------------------------------------
+        
             if (!departureCity || !departureProv || !destinationCity || !destinationProv || !departureTime) {
                 document.getElementById('createRideResult').style.color = "red";
                 document.getElementById('createRideResult').innerText = "Compila tutti i campi obbligatori (inclusa la provincia)!";
                 return;
             }
-
+        
             // Controllo blocco doppio clic
             if (window.isSubmittingRide) return;
             window.isSubmittingRide = true;
-
+        
             const submitBtn = document.querySelector('#createRideForm button') || document.querySelector('button[onclick*="createRide"]');
             let originalBtnText = "";
             if (submitBtn) {
@@ -649,10 +656,10 @@
                 originalBtnText = submitBtn.innerText;
                 submitBtn.innerText = "Pubblicazione in corso... ⏳";
             }
-
+        
             document.getElementById('createRideResult').style.color = "#888";
             document.getElementById('createRideResult').innerText = "Invio del passaggio in corso...";
-
+        
             fetch(`/api/create-ride?telegram_id=${encodeURIComponent(telegramId)}&departure_city=${encodeURIComponent(departureCity)}&departure_province=${encodeURIComponent(departureProv)}&destination_city=${encodeURIComponent(destinationCity)}&destination_province=${encodeURIComponent(destinationProv)}&departure_time=${encodeURIComponent(departureTime)}&available_seats=${encodeURIComponent(availableSeats)}&payment_method=${encodeURIComponent(ridePayment)}`, {
                 method: 'POST'
             })
@@ -685,7 +692,7 @@
                 document.getElementById('createRideResult').innerText = "Errore di connessione al server.";
             });
         }
-
+        
         function searchRides() {
             const depProv = document.getElementById('searchDepProv').value.trim();
             const destProv = document.getElementById('searchDestProv').value.trim();
