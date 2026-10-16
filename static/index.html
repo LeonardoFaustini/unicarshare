@@ -617,6 +617,21 @@
                 return;
             }
 
+            // Controllo blocco doppio clic
+            if (window.isSubmittingRide) return;
+            window.isSubmittingRide = true;
+
+            const submitBtn = document.querySelector('#createRideForm button') || document.querySelector('button[onclick*="createRide"]');
+            let originalBtnText = "";
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                originalBtnText = submitBtn.innerText;
+                submitBtn.innerText = "Pubblicazione in corso... ⏳";
+            }
+
+            document.getElementById('createRideResult').style.color = "#888";
+            document.getElementById('createRideResult').innerText = "Invio del passaggio in corso...";
+
             fetch(`/api/create-ride?telegram_id=${encodeURIComponent(telegramId)}&departure_city=${encodeURIComponent(departureCity)}&departure_province=${encodeURIComponent(departureProv)}&destination_city=${encodeURIComponent(destinationCity)}&destination_province=${encodeURIComponent(destinationProv)}&departure_time=${encodeURIComponent(departureTime)}&available_seats=${encodeURIComponent(availableSeats)}`, {
                 method: 'POST'
             })
@@ -625,13 +640,26 @@
                 if (data.success) {
                     document.getElementById('createRideResult').style.color = "green";
                     document.getElementById('createRideResult').innerText = "Passaggio pubblicato con successo! 🚗";
-                    setTimeout(() => { showDashboard(); }, 1500);
+                    setTimeout(() => { 
+                        window.isSubmittingRide = false;
+                        showDashboard(); 
+                    }, 1500);
                 } else {
+                    window.isSubmittingRide = false;
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerText = originalBtnText;
+                    }
                     document.getElementById('createRideResult').style.color = "red";
                     document.getElementById('createRideResult').innerText = data.detail || "Errore nella pubblicazione.";
                 }
             })
             .catch(err => {
+                window.isSubmittingRide = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerText = originalBtnText;
+                }
                 document.getElementById('createRideResult').style.color = "red";
                 document.getElementById('createRideResult').innerText = "Errore di connessione al server.";
             });
