@@ -342,14 +342,24 @@
             </select>
 
             <!-- NUOVO CAMPO METODO DI PAGAMENTO -->
-            <label for="ridePayment">Metodo di rimborso preferito</label>
-            <select id="ridePayment">
-                <option value="Contanti" selected>Contanti</option>
-                <option value="Satispay">Satispay</option>
-                <option value="PayPal">PayPal</option>
-                <option value="Revolut">Revolut</option>
-                <option value="Bonifico">Bonifico</option>
-            </select>
+            <label style="margin-top: 10px; display: block;">Metodi di rimborso accettati:</label>
+            <div class="payment-checkbox-group" id="ridePaymentGroup">
+                <label class="checkbox-item">
+                    <input type="checkbox" name="ridePaymentOpt" value="Contanti" checked> Contanti
+                </label>
+                <label class="checkbox-item">
+                    <input type="checkbox" name="ridePaymentOpt" value="Satispay"> Satispay
+                </label>
+                <label class="checkbox-item">
+                    <input type="checkbox" name="ridePaymentOpt" value="PayPal"> PayPal
+                </label>
+                <label class="checkbox-item">
+                    <input type="checkbox" name="ridePaymentOpt" value="Revolut"> Revolut
+                </label>
+                <label class="checkbox-item">
+                    <input type="checkbox" name="ridePaymentOpt" value="Bonifico"> Bonifico
+                </label>
+            </div>
 
             <button onclick="createRide()" style="background-color: #2ecc71;">Pubblica Passaggio</button>
             <button onclick="showDashboard()" class="secondary-btn" style="margin-top: 8px;">Indietro</button>
