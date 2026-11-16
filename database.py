@@ -1,27 +1,26 @@
 import os
 from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-# Legge la variabile d'ambiente 'DATABASE_URL' impostata su Render, 
-# altrimenti usa SQLite locale per i test sul tuo PC.
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./univeride.db")
+# Legge 'DATABASE_URL' (impostata su Render), altrimenti usa SQLite locale per i test sul PC.
+DATABASE_URL = os.getenv("DATABASE_URL")
 
-# Compatibilità per stringhe PostgreSQL
+if not DATABASE_URL:
+    if os.getenv("RENDER"):
+        # In produzione un fallback silenzioso su SQLite farebbe perdere i dati a ogni deploy.
+        raise RuntimeError("Manca DATABASE_URL.")
+    DATABASE_URL = "sqlite:///./univeride.db"
+
+# Compatibilità per stringhe PostgreSQL + driver psycopg2
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
-# FORZIAMO IL DRIVER PSICOPG2: Sostituisce "postgresql://" con "postgresql+psycopg2://"
 if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
 
-# Configuriamo l'engine in base al tipo di database
 if DATABASE_URL.startswith("sqlite"):
-    engine = create_engine(
-        DATABASE_URL, connect_args={"check_same_thread": False}
-    )
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 else:
-    engine = create_engine(DATABASE_URL)
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()

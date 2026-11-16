@@ -206,6 +206,9 @@
         .modal-content h3 { margin-top: 0; color: var(--button-color); font-size: 18px; }
         .modal-content p, .modal-content ul { font-size: 12px; color: #555; line-height: 1.4; }
         .modal-content ul { padding-left: 18px; }
+        .hint { font-size: 12px; color: #888; line-height: 1.4; margin: 4px 0 0; }
+        .days-group { flex-direction: row; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+        .mini-link { font-size: 12px; font-weight: bold; color: var(--button-color); cursor: pointer; margin-left: auto; }
     </style>
 </head>
 <body>
@@ -214,19 +217,6 @@
         <div class="brand-header">
             <h2>🚗 UniCarShare</h2>
             <p class="subtitle">La piattaforma gratis di carpooling n. 1 dedicata agli studenti universitari per viaggiare tra città in modo semplice e sicuro.</p>
-        </div>
-
-        <!-- 1. LOGIN -->
-        <div id="loginSection" class="card hidden">
-            <h3>Bentornato</h3>
-            <p style="font-size: 13px; color: #666;">Accedi con la tua email istituzionale.</p>
-            <label for="loginEmail">Email Istituzionale</label>
-            <input type="email" id="loginEmail" placeholder="nome.cognome@studenti.unitn.it">
-            <button onclick="loginWithEmail()">Accedi</button>
-            <p id="loginResult" style="text-align: center; margin-top: 10px; font-size: 14px; font-weight: bold;"></p>
-            <div class="switch-auth">
-                Non hai un account? <a onclick="showRegisterForm()">Registrati</a>
-            </div>
         </div>
 
         <!-- 2. REGISTRAZIONE -->
@@ -246,18 +236,12 @@
             <input type="email" id="email" placeholder="nome.cognome@studenti.unitn.it">
             <button onclick="register()">Invia Codice OTP</button>
             <p id="regResult" style="text-align: center; margin-top: 10px; font-size: 14px; font-weight: bold;"></p>
-            <div class="switch-auth">
-                Hai già un account? <a onclick="showLoginForm()">Accedi</a>
-            </div>
         </div>
 
         <!-- 3. OTP -->
         <div id="otpSection" class="card hidden">
             <h3>Verifica Email</h3>
             <p style="font-size: 13px; color: #666;">Inserisci il codice a 6 cifre ricevuto.</p>
-            <div class="info-box">
-                💡 <b>Modalità Test Locale:</b> Il codice OTP è stampato nel <b>terminale di VS Code</b>!
-            </div>
             <label for="otpInput" style="margin-top: 15px;">Codice OTP (6 cifre)</label>
             <input type="text" id="otpInput" placeholder="es. 482910" maxlength="6" style="text-align: center; font-size: 20px; letter-spacing: 4px;">
             <button onclick="verifyOtp()">Conferma Codice</button>
@@ -275,7 +259,6 @@
             <button onclick="showCreateRide()" style="background-color: #2ecc71; margin-top: 5px;">🚗 Offri un Passaggio</button>
             <button onclick="showSearchRide()" style="background-color: #e67e22; margin-top: 10px;">🔍 Cerca un Passaggio</button>
             <button onclick="showProfileSettings()" class="secondary-btn" style="margin-top: 10px; background-color: #34495e;">⚙️ Impostazioni Profilo</button>
-            <button onclick="logout()" class="secondary-btn" style="margin-top: 8px; font-size: 13px; padding: 8px; background-color: #e74c3c;">Esci / Cambia Account</button>
         </div>
 
         <!-- 5. IMPOSTAZIONI PROFILO -->
@@ -296,6 +279,13 @@
                 <label class="checkbox-label"><input type="checkbox" name="payMethod" value="Bonifico Bancario"> Bonifico Bancario</label>
                 <label class="checkbox-label"><input type="checkbox" name="payMethod" value="Da concordare in chat"> Da concordare in chat</label>
             </div>
+
+            <label style="margin-top: 15px;">🔔 Avvisi su Telegram</label>
+            <p class="hint">Il bot ti scrive quando qualcuno pubblica un nuovo passaggio con destinazione la tua tratta (la partenza non conta), nei giorni che scegli. Nessun giorno selezionato = nessun avviso. Servono la città di studio (andata) e la città di partenza abituale (ritorno).</p>
+            <label>Andata (verso la città di studio)</label>
+            <div class="checkbox-group days-group" id="notifyOutGroup"></div>
+            <label>Ritorno (verso la città di partenza abituale)</label>
+            <div class="checkbox-group days-group" id="notifyRetGroup"></div>
 
             <button onclick="saveProfile()">Salva Preferenze</button>
             <button onclick="showDashboard()" class="secondary-btn" style="margin-top: 8px;">Indietro</button>
@@ -341,27 +331,18 @@
                 <option value="5">5 posti</option>
             </select>
 
-            <!-- NUOVO CAMPO METODO DI PAGAMENTO -->
-            <label style="margin-top: 10px; display: block;">Metodi di rimborso accettati:</label>
-            <div class="payment-checkbox-group" id="ridePaymentGroup">
-                <label class="checkbox-item">
-                    <input type="checkbox" name="ridePaymentOpt" value="Contanti" checked> Contanti
-                </label>
-                <label class="checkbox-item">
-                    <input type="checkbox" name="ridePaymentOpt" value="Satispay"> Satispay
-                </label>
-                <label class="checkbox-item">
-                    <input type="checkbox" name="ridePaymentOpt" value="PayPal"> PayPal
-                </label>
-                <label class="checkbox-item">
-                    <input type="checkbox" name="ridePaymentOpt" value="Revolut"> Revolut
-                </label>
-                <label class="checkbox-item">
-                    <input type="checkbox" name="ridePaymentOpt" value="Bonifico"> Bonifico
-                </label>
+            <label style="margin-top: 10px; display: block;">Metodi di rimborso per questo passaggio:</label>
+            <p class="hint">Preselezionati dal tuo profilo: confermali o modificali.</p>
+            <div class="checkbox-group" id="ridePaymentGroup">
+                <label class="checkbox-label"><input type="checkbox" name="ridePaymentOpt" value="Contanti"> Contanti</label>
+                <label class="checkbox-label"><input type="checkbox" name="ridePaymentOpt" value="Revolut"> Revolut</label>
+                <label class="checkbox-label"><input type="checkbox" name="ridePaymentOpt" value="Satispay"> Satispay</label>
+                <label class="checkbox-label"><input type="checkbox" name="ridePaymentOpt" value="PayPal"> PayPal</label>
+                <label class="checkbox-label"><input type="checkbox" name="ridePaymentOpt" value="Bonifico Bancario"> Bonifico Bancario</label>
+                <label class="checkbox-label"><input type="checkbox" name="ridePaymentOpt" value="Da concordare in chat"> Da concordare in chat</label>
             </div>
 
-            <button onclick="createRide()" style="background-color: #2ecc71;">Pubblica Passaggio</button>
+            <button id="createRideBtn" onclick="createRide()" style="background-color: #2ecc71;">Pubblica Passaggio</button>
             <button onclick="showDashboard()" class="secondary-btn" style="margin-top: 8px;">Indietro</button>
             <p id="createRideResult" style="text-align: center; margin-top: 10px; font-size: 14px; font-weight: bold;"></p>
         </div>
@@ -383,6 +364,12 @@
             <div id="searchResults" style="margin-top: 15px; max-height: 280px; overflow-y: auto;"></div>
         </div>
 
+        <!-- ERRORE DI ACCESSO -->
+        <div id="authErrorSection" class="card hidden">
+            <h3>Accesso non riuscito</h3>
+            <p id="authErrorText" style="font-size: 13px; color: #666;"></p>
+        </div>
+
         <!-- FOOTER -->
         <div class="footer-disclaimer">
             UniCarShare è un servizio indipendente di carpooling studentesco e non è affiliato con gli Atenei; gli organizzatori declinano ogni responsabilità per i viaggi. <a onclick="openModal()">Per saperne di più</a>
@@ -402,353 +389,342 @@
     </div>
 
     <script>
-        let tg = window.Telegram.WebApp;
+        const tg = window.Telegram.WebApp;
         tg.expand();
 
-        let telegramId = tg.initDataUnsafe?.user?.id ? tg.initDataUnsafe.user.id.toString() : null;
-        let telegramUsername = tg.initDataUnsafe?.user?.username || "studente_uni";
-        if (!telegramId) {
-            telegramId = "pc_user_test";
-            telegramUsername = "test_user";
+        let currentUserData = {};
+        const $ = (id) => document.getElementById(id);
+
+        const SECTIONS = ['authErrorSection', 'registerSection', 'otpSection', 'dashboardSection',
+                          'profileSection', 'createRideSection', 'searchRideSection'];
+
+        const DAY_LABELS = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];   // indice = giorno (0 = lunedì)
+
+        function hideAll() { SECTIONS.forEach(id => $(id).classList.add('hidden')); }
+        function show(id) { hideAll(); $(id).classList.remove('hidden'); }
+
+        function setMsg(id, text, color) {
+            const el = $(id);
+            el.style.color = color;
+            el.textContent = text;   // textContent: mai interpretato come HTML
         }
 
-        let currentUserData = {};
-
-        window.onload = function() {
-            if (!telegramId) {
-                document.getElementById('loginSection').classList.remove('hidden');
-                return;
-            }
-
-            fetch(`/api/check-user/${telegramId}`)
-            .then(res => res.json())
-            .then(data => {
-                if (data.registered) {
-                    if (data.verified) {
-                        currentUserData = data;
-                        document.getElementById('userGreeting').innerText = `Ciao, ${data.full_name}! 👋`;
-                        document.getElementById('userUni').innerText = `Ateneo: ${data.university}`;
-                        document.getElementById('userPaymentPref').innerText = `💳 Metodi accettati: ${data.preferred_payment}`;
-                        
-                        document.getElementById('profileHomeCity').value = data.home_city || "";
-                        document.getElementById('profileStudyCity').value = data.study_city || "";
-                        
-                        if (data.preferred_payment) {
-                            const methods = data.preferred_payment.split(",").map(m => m.trim());
-                            document.querySelectorAll('input[name="payMethod"]').forEach(cb => {
-                                cb.checked = methods.includes(cb.value);
-                            });
-                        }
-
-                        document.getElementById('departureCity').value = data.home_city || "";
-                        document.getElementById('destinationCity').value = data.study_city || "";
-
-                        document.getElementById('dashboardSection').classList.remove('hidden');
-                    } else {
-                        document.getElementById('otpSection').classList.remove('hidden');
-                    }
-                } else {
-                    document.getElementById('loginSection').classList.add('hidden');
-                    document.getElementById('registerSection').classList.remove('hidden');
-                }
-            })
-            .catch(err => {
-                console.error("Errore di connessione", err);
-                document.getElementById('loginSection').classList.remove('hidden');
+        // Tutte le chiamate passano da qui: l'identità è la stringa firmata da Telegram (initData),
+        // verificata dal server. Nessun telegram_id viene più inviato dal client.
+        async function api(path, { method = 'GET', body } = {}) {
+            const res = await fetch(path, {
+                method,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Telegram-Init-Data': tg.initData || ''
+                },
+                body: body ? JSON.stringify(body) : undefined
             });
+            let data = {};
+            try { data = await res.json(); } catch (_) {}
+            if (!res.ok) {
+                let msg = data.detail;
+                if (Array.isArray(msg)) {   // errori di validazione FastAPI (422)
+                    msg = (msg[0]?.msg || 'Dati non validi.').replace(/^Value error, /, '');
+                }
+                const err = new Error(msg || 'Errore del server.');
+                err.status = res.status;
+                throw err;
+            }
+            return data;
+        }
+
+        // --- Selettori dei giorni (avvisi andata / ritorno), a scelta multipla ---
+        function buildDayPicker(containerId, name) {
+            const box = $(containerId);
+            DAY_LABELS.forEach((label, i) => {
+                const lab = el('label', { cls: 'checkbox-label' });
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.name = name;
+                cb.value = String(i);
+                lab.append(cb, ' ' + label);
+                box.append(lab);
+            });
+            const all = el('a', { cls: 'mini-link', text: 'Tutti / nessuno' });
+            all.addEventListener('click', () => {
+                const boxes = Array.from(box.querySelectorAll('input'));
+                const allChecked = boxes.every(b => b.checked);
+                boxes.forEach(b => { b.checked = !allChecked; });
+            });
+            box.append(all);
+        }
+
+        function getDays(name) {
+            return Array.from(document.querySelectorAll(`input[name="${name}"]:checked`))
+                        .map(cb => parseInt(cb.value, 10));
+        }
+
+        function setDays(name, days) {
+            const set = new Set(days || []);
+            document.querySelectorAll(`input[name="${name}"]`).forEach(cb => {
+                cb.checked = set.has(parseInt(cb.value, 10));
+            });
+        }
+
+        buildDayPicker('notifyOutGroup', 'notifyOut');
+        buildDayPicker('notifyRetGroup', 'notifyRet');
+
+        // Il bot può scriverti solo se glielo consenti: Telegram mostra un popup nativo (Mini App v6.9+).
+        function ensureWriteAccess() {
+            return new Promise(resolve => {
+                if (!tg.initData) return resolve(true);   // test locale fuori da Telegram (DEV_MODE)
+                if (!tg.isVersionAtLeast || !tg.isVersionAtLeast('6.9') || !tg.requestWriteAccess) return resolve(false);
+                tg.requestWriteAccess(allowed => resolve(!!allowed));
+            });
+        }
+
+        // Metodi di rimborso del form "Offri un passaggio": preselezionati dal profilo (default Contanti).
+        function prefillRidePayments() {
+            const methods = (currentUserData.preferred_payment || "Contanti").split(",").map(m => m.trim());
+            document.querySelectorAll('input[name="ridePaymentOpt"]').forEach(cb => {
+                cb.checked = methods.includes(cb.value);
+            });
+        }
+
+        window.onload = async function() {
+            try {
+                const data = await api('/api/me');
+                if (!data.registered) return show('registerSection');
+                if (!data.verified) return show('otpSection');
+
+                currentUserData = data;
+                $('userGreeting').textContent = `Ciao, ${data.full_name}! 👋`;
+                $('userUni').textContent = `Ateneo: ${data.university}`;
+                $('userPaymentPref').textContent = `💳 Metodi accettati: ${data.preferred_payment}`;
+
+                $('profileHomeCity').value = data.home_city || "";
+                $('profileStudyCity').value = data.study_city || "";
+                setDays('notifyOut', data.notify_outbound_days);
+                setDays('notifyRet', data.notify_return_days);
+
+                if (data.preferred_payment) {
+                    const methods = data.preferred_payment.split(",").map(m => m.trim());
+                    document.querySelectorAll('input[name="payMethod"]').forEach(cb => {
+                        cb.checked = methods.includes(cb.value);
+                    });
+                }
+
+                $('departureCity').value = data.home_city || "";
+                $('destinationCity').value = data.study_city || "";
+
+                show('dashboardSection');
+            } catch (err) {
+                console.error("Errore di accesso", err);
+                $('authErrorText').textContent = err.status === 401
+                    ? "Apri UniCarShare dal bot su Telegram per continuare."
+                    : "Errore di connessione al server. Riprova tra poco.";
+                show('authErrorSection');
+            }
         };
 
-        function showLoginForm() {
-            hideAll();
-            document.getElementById('loginSection').classList.remove('hidden');
-        }
-
-        function showRegisterForm() {
-            hideAll();
-            document.getElementById('registerSection').classList.remove('hidden');
-        }
-
-        function showDashboard() {
-            hideAll();
-            document.getElementById('dashboardSection').classList.remove('hidden');
-        }
-
-        function showProfileSettings() {
-            hideAll();
-            document.getElementById('profileSection').classList.remove('hidden');
-        }
+        function showRegisterForm() { show('registerSection'); }
+        function showDashboard() { show('dashboardSection'); }
+        function showProfileSettings() { show('profileSection'); }
 
         function showCreateRide() {
-            hideAll();
-            if (currentUserData.home_city && !document.getElementById('departureCity').value) {
-                document.getElementById('departureCity').value = currentUserData.home_city;
+            if (currentUserData.home_city && !$('departureCity').value) {
+                $('departureCity').value = currentUserData.home_city;
             }
-            if (currentUserData.study_city && !document.getElementById('destinationCity').value) {
-                document.getElementById('destinationCity').value = currentUserData.study_city;
+            if (currentUserData.study_city && !$('destinationCity').value) {
+                $('destinationCity').value = currentUserData.study_city;
             }
-            document.getElementById('createRideSection').classList.remove('hidden');
+            prefillRidePayments();   // a ogni apertura: il conducente riconferma o cambia il metodo
+            show('createRideSection');
         }
 
         function showSearchRide() {
-            hideAll();
-            document.getElementById('searchResults').innerHTML = "";
-            document.getElementById('searchRideSection').classList.remove('hidden');
+            $('searchResults').textContent = "";
+            show('searchRideSection');
         }
 
-        function hideAll() {
-            document.getElementById('loginSection').classList.add('hidden');
-            document.getElementById('registerSection').classList.add('hidden');
-            document.getElementById('otpSection').classList.add('hidden');
-            document.getElementById('dashboardSection').classList.add('hidden');
-            document.getElementById('profileSection').classList.add('hidden');
-            document.getElementById('createRideSection').classList.add('hidden');
-            document.getElementById('searchRideSection').classList.add('hidden');
-        }
+        function openModal() { $('infoModal').classList.remove('hidden'); }
+        function closeModal() { $('infoModal').classList.add('hidden'); }
 
-        function openModal() {
-            document.getElementById('infoModal').classList.remove('hidden');
-        }
+        async function register() {
+            const full_name = $('fullName').value.trim();
+            const university = $('university').value;
+            const email = $('email').value.trim();
 
-        function closeModal() {
-            document.getElementById('infoModal').classList.add('hidden');
-        }
-
-        function loginWithEmail() {
-            const email = document.getElementById('loginEmail').value.trim();
-            if (!email) {
-                document.getElementById('loginResult').style.color = "red";
-                document.getElementById('loginResult').innerText = "Inserisci l'email!";
-                return;
+            if (!full_name || !email) {
+                return setMsg('regResult', "Compila tutti i campi!", "red");
             }
+            try {
+                await api('/api/register', { method: 'POST', body: { full_name, university, email } });
+                show('otpSection');
+            } catch (err) {
+                setMsg('regResult', err.message, "red");
+            }
+        }
 
-            telegramId = "pc_user_" + btoa(email).substring(0, 10);
-            localStorage.setItem("unicarshare_local_id", telegramId);
+        async function verifyOtp() {
+            const otp = $('otpInput').value.trim();
+            if (!/^\d{6}$/.test(otp)) {
+                return setMsg('otpResult', "Inserisci un codice valido a 6 cifre.", "red");
+            }
+            try {
+                await api('/api/verify-otp', { method: 'POST', body: { otp } });
+                setMsg('otpResult', "Verifica riuscita! Caricamento...", "green");
+                setTimeout(() => location.reload(), 1000);
+            } catch (err) {
+                setMsg('otpResult', err.message, "red");
+            }
+        }
 
-            fetch(`/api/check-user/${telegramId}`)
-            .then(res => res.json())
-            .then(data => {
-                if (data.registered) {
-                    location.reload();
-                } else {
-                    document.getElementById('loginResult').style.color = "red";
-                    document.getElementById('loginResult').innerText = "Account non trovato. Registrati prima!";
+        async function saveProfile() {
+            const selected = Array.from(document.querySelectorAll('input[name="payMethod"]:checked')).map(cb => cb.value);
+            const outDays = getDays('notifyOut');
+            const retDays = getDays('notifyRet');
+
+            try {
+                if (outDays.length > 0 || retDays.length > 0) {
+                    const allowed = await ensureWriteAccess();
+                    if (!allowed) {
+                        return setMsg('profileResult',
+                            "Per ricevere gli avvisi devi consentire al bot di scriverti su Telegram (oppure deseleziona i giorni).", "red");
+                    }
                 }
-            });
+                await api('/api/update-profile', {
+                    method: 'POST',
+                    body: {
+                        home_city: $('profileHomeCity').value.trim(),
+                        study_city: $('profileStudyCity').value.trim(),
+                        payment_methods: selected.length > 0 ? selected : ["Contanti"],
+                        notify_outbound_days: outDays,
+                        notify_return_days: retDays
+                    }
+                });
+                setMsg('profileResult', "Preferenze salvate con successo!", "green");
+                setTimeout(() => location.reload(), 1000);
+            } catch (err) {
+                setMsg('profileResult', err.message, "red");
+            }
         }
 
-        function register() {
-            const fullName = document.getElementById('fullName').value.trim();
-            const university = document.getElementById('university').value;
-            const email = document.getElementById('email').value.trim();
+        async function createRide() {
+            const departure_city = $('departureCity').value.trim();
+            const departure_province = $('departureProv').value.trim().toUpperCase();
+            const destination_city = $('destinationCity').value.trim();
+            const destination_province = $('destinationProv').value.trim().toUpperCase();
+            const departure_time = $('departureTime').value;
+            const available_seats = parseInt($('availableSeats').value, 10);
 
-            if (!fullName || !email) {
-                document.getElementById('regResult').style.color = "red";
-                document.getElementById('regResult').innerText = "Compila tutti i campi!";
-                return;
+            const payment_methods = Array.from(document.querySelectorAll('input[name="ridePaymentOpt"]:checked')).map(cb => cb.value);
+            if (payment_methods.length === 0) {
+                return setMsg('createRideResult', "Seleziona almeno un metodo di rimborso.", "red");
             }
 
-            fetch(`/api/register?telegram_id=${encodeURIComponent(telegramId)}&full_name=${encodeURIComponent(fullName)}&university=${encodeURIComponent(university)}&email=${encodeURIComponent(email)}&telegram_username=${encodeURIComponent(telegramUsername)}`, {
-                method: 'POST'
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.message) {
-                    hideAll();
-                    document.getElementById('otpSection').classList.remove('hidden');
-                } else {
-                    document.getElementById('regResult').style.color = "red";
-                    document.getElementById('regResult').innerText = data.detail || "Errore durante la registrazione.";
-                }
-            })
-            .catch(error => {
-                document.getElementById('regResult').style.color = "red";
-                document.getElementById('regResult').innerText = "Errore di connessione al server.";
-            });
-        }
-
-        function verifyOtp() {
-            const otp = document.getElementById('otpInput').value.trim();
-
-            if (!otp || otp.length !== 6) {
-                document.getElementById('otpResult').style.color = "red";
-                document.getElementById('otpResult').innerText = "Inserisci un codice valido a 6 cifre.";
-                return;
+            if (!departure_city || !departure_province || !destination_city || !destination_province || !departure_time) {
+                return setMsg('createRideResult', "Compila tutti i campi obbligatori (inclusa la provincia)!", "red");
             }
 
-            fetch(`/api/verify-otp?telegram_id=${encodeURIComponent(telegramId)}&otp=${encodeURIComponent(otp)}`, {
-                method: 'POST'
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    document.getElementById('otpResult').style.color = "green";
-                    document.getElementById('otpResult').innerText = "Verifica riuscita! Caricamento...";
-                    setTimeout(() => { location.reload(); }, 1000);
-                } else {
-                    document.getElementById('otpResult').style.color = "red";
-                    document.getElementById('otpResult').innerText = data.detail || "Codice errato.";
-                }
-            })
-            .catch(error => {
-                document.getElementById('otpResult').style.color = "red";
-                document.getElementById('otpResult').innerText = "Errore di connessione.";
-            });
-        }
-
-        function saveProfile() {
-            const homeCity = document.getElementById('profileHomeCity').value.trim();
-            const studyCity = document.getElementById('profileStudyCity').value.trim();
-            
-            const checkboxes = document.querySelectorAll('input[name="payMethod"]:checked');
-            const selectedMethods = Array.from(checkboxes).map(cb => cb.value);
-            const preferredPayment = selectedMethods.length > 0 ? selectedMethods.join(", ") : "Contanti";
-
-            fetch(`/api/update-profile?telegram_id=${encodeURIComponent(telegramId)}&home_city=${encodeURIComponent(homeCity)}&study_city=${encodeURIComponent(studyCity)}&preferred_payment=${encodeURIComponent(preferredPayment)}`, {
-                method: 'POST'
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.success) {
-                    document.getElementById('profileResult').style.color = "green";
-                    document.getElementById('profileResult').innerText = "Preferenze salvate con successo!";
-                    setTimeout(() => { location.reload(); }, 1000);
-                } else {
-                    document.getElementById('profileResult').style.color = "red";
-                    document.getElementById('profileResult').innerText = data.detail || "Errore nel salvataggio.";
-                }
-            })
-            .catch(err => {
-                document.getElementById('profileResult').style.color = "red";
-                document.getElementById('profileResult').innerText = "Errore di connessione.";
-            });
-        }
-
-        function createRide() {
-            const departureCity = document.getElementById('departureCity').value.trim();
-            const departureProv = document.getElementById('departureProv').value.trim();
-            const destinationCity = document.getElementById('destinationCity').value.trim();
-            const destinationProv = document.getElementById('destinationProv').value.trim();
-            const departureTime = document.getElementById('departureTime').value;
-            const availableSeats = document.getElementById('availableSeats').value;
-        
-            // --- MODIFICA QUI: legge tutte le checkbox selezionate ---
-            const checkedBoxes = Array.from(document.querySelectorAll('input[name="ridePaymentOpt"]:checked'));
-            let ridePayment = checkedBoxes.map(cb => cb.value).join(", ");
-            if (!ridePayment) {
-                ridePayment = "Contanti"; // Default di sicurezza se non spunta nulla
-            }
-            // ---------------------------------------------------------
-        
-            if (!departureCity || !departureProv || !destinationCity || !destinationProv || !departureTime) {
-                document.getElementById('createRideResult').style.color = "red";
-                document.getElementById('createRideResult').innerText = "Compila tutti i campi obbligatori (inclusa la provincia)!";
-                return;
-            }
-        
-            // Controllo blocco doppio clic
+            // Blocco doppio clic
             if (window.isSubmittingRide) return;
             window.isSubmittingRide = true;
-        
-            const submitBtn = document.querySelector('#createRideForm button') || document.querySelector('button[onclick*="createRide"]');
-            let originalBtnText = "";
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                originalBtnText = submitBtn.innerText;
-                submitBtn.innerText = "Pubblicazione in corso... ⏳";
-            }
-        
-            document.getElementById('createRideResult').style.color = "#888";
-            document.getElementById('createRideResult').innerText = "Invio del passaggio in corso...";
-        
-            fetch(`/api/create-ride?telegram_id=${encodeURIComponent(telegramId)}&departure_city=${encodeURIComponent(departureCity)}&departure_province=${encodeURIComponent(departureProv)}&destination_city=${encodeURIComponent(destinationCity)}&destination_province=${encodeURIComponent(destinationProv)}&departure_time=${encodeURIComponent(departureTime)}&available_seats=${encodeURIComponent(availableSeats)}&payment_method=${encodeURIComponent(ridePayment)}`, {
-                method: 'POST'
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.success) {
-                    document.getElementById('createRideResult').style.color = "green";
-                    document.getElementById('createRideResult').innerText = "Passaggio pubblicato con successo! 🚗";
-                    setTimeout(() => { 
-                        window.isSubmittingRide = false;
-                        showDashboard(); 
-                    }, 1500);
-                } else {
-                    window.isSubmittingRide = false;
-                    if (submitBtn) {
-                        submitBtn.disabled = false;
-                        submitBtn.innerText = originalBtnText;
-                    }
-                    document.getElementById('createRideResult').style.color = "red";
-                    document.getElementById('createRideResult').innerText = data.detail || "Errore nella pubblicazione.";
-                }
-            })
-            .catch(err => {
-                window.isSubmittingRide = false;
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.innerText = originalBtnText;
-                }
-                document.getElementById('createRideResult').style.color = "red";
-                document.getElementById('createRideResult').innerText = "Errore di connessione al server.";
-            });
-        }
-        
-        function searchRides() {
-            const depProv = document.getElementById('searchDepProv').value.trim();
-            const destProv = document.getElementById('searchDestProv').value.trim();
 
-            if (!depProv || !destProv) {
-                alert("Inserisci entrambe le province (es. VR e TN) per effettuare la ricerca.");
+            const btn = $('createRideBtn');
+            const originalBtnText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = "Pubblicazione in corso... ⏳";
+            setMsg('createRideResult', "Invio del passaggio in corso...", "#888");
+
+            try {
+                await api('/api/create-ride', {
+                    method: 'POST',
+                    body: { departure_city, departure_province, destination_city, destination_province,
+                            departure_time, available_seats, payment_methods }
+                });
+                setMsg('createRideResult', "Passaggio pubblicato con successo! 🚗", "green");
+                setTimeout(() => {
+                    window.isSubmittingRide = false;
+                    btn.disabled = false;
+                    btn.textContent = originalBtnText;
+                    showDashboard();
+                }, 1500);
+            } catch (err) {
+                window.isSubmittingRide = false;
+                btn.disabled = false;
+                btn.textContent = originalBtnText;
+                setMsg('createRideResult', err.message, "red");
+            }
+        }
+
+        // Helper: crea un elemento con testo sicuro (textContent), mai HTML.
+        function el(tag, { cls, style, text } = {}, ...children) {
+            const node = document.createElement(tag);
+            if (cls) node.className = cls;
+            if (style) node.style.cssText = style;
+            if (text !== undefined) node.textContent = text;
+            children.forEach(c => node.append(c));
+            return node;
+        }
+
+        async function searchRides() {
+            const depProv = $('searchDepProv').value.trim().toUpperCase();
+            const destProv = $('searchDestProv').value.trim().toUpperCase();
+
+            if (!/^[A-Z]{2}$/.test(depProv) || !/^[A-Z]{2}$/.test(destProv)) {
+                alert("Inserisci entrambe le province con 2 lettere (es. VR e TN) per effettuare la ricerca.");
                 return;
             }
 
-            fetch(`/api/search-rides?departure_prov=${encodeURIComponent(depProv)}&destination_prov=${encodeURIComponent(destProv)}`)
-            .then(res => res.json())
-            .then(rides => {
-                const resultsContainer = document.getElementById('searchResults');
-                resultsContainer.innerHTML = "";
+            const container = $('searchResults');
+            try {
+                const rides = await api(`/api/search-rides?departure_prov=${encodeURIComponent(depProv)}&destination_prov=${encodeURIComponent(destProv)}`);
+                container.textContent = "";
 
                 if (rides.length === 0) {
-                    resultsContainer.innerHTML = `<p style="text-align: center; color: #666; font-size: 13px;">Nessun passaggio trovato per questa provincia.</p>`;
+                    container.append(el('p', { style: "text-align: center; color: #666; font-size: 13px;",
+                                               text: "Nessun passaggio trovato per questa provincia." }));
                     return;
                 }
 
                 rides.forEach(r => {
-                    const card = document.createElement('div');
-                    card.className = "ride-result-card";
-                    
-                    let contactButtonHtml = '';
-                    if (r.driver_telegram) {
-                        contactButtonHtml = `<a href="https://t.me/${r.driver_telegram}" target="_blank" style="display: block; text-align: center; margin-top: 10px; padding: 10px; background-color: #27ae60; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 13px;">Contatta su Telegram (@${r.driver_telegram})</a>`;
+                    const card = el('div', { cls: "ride-result-card" });
+
+                    card.append(el('div', { cls: "ride-header",
+                        text: `🚗 ${r.departure_city} (${r.departure_province}) ➔ ${r.destination_city} (${r.destination_province})` }));
+
+                    card.append(el('div', { cls: "ride-info-row" },
+                        el('span', { text: `📅 ${r.departure_time}` }),
+                        el('span', { style: "background: #e8f4fd; color: #2481cc; padding: 2px 8px; border-radius: 6px; font-weight: bold;",
+                                     text: `💺 ${r.available_seats} posti` })));
+
+                    card.append(el('div', { cls: "ride-info-row", style: "color: #666; font-size: 12px;" },
+                        el('span', {}, "👤 Conducente: ", el('b', { text: r.driver_name }), ` (${r.driver_university})`)));
+
+                    card.append(el('div', { cls: "ride-payment-row", text: `💳 Metodi accettati: ${r.payment_method}` }));
+
+                    if (r.driver_telegram && /^[A-Za-z0-9_]{5,32}$/.test(r.driver_telegram)) {
+                        const link = el('a', {
+                            style: "display: block; text-align: center; margin-top: 10px; padding: 10px; background-color: #27ae60; color: #fff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 13px;",
+                            text: `Contatta su Telegram (@${r.driver_telegram})`
+                        });
+                        link.href = `https://t.me/${encodeURIComponent(r.driver_telegram)}`;
+                        link.target = "_blank";
+                        link.rel = "noopener noreferrer";
+                        card.append(link);
                     } else {
-                        contactButtonHtml = `<button onclick="alert('Il conducente non ha un username Telegram pubblico salvato.')" style="margin-top: 10px; padding: 8px; font-size: 13px; background-color: #95a5a6;">Contatta Conducente</button>`;
+                        const btn = el('button', {
+                            style: "margin-top: 10px; padding: 8px; font-size: 13px; background-color: #95a5a6;",
+                            text: "Contatta Conducente"
+                        });
+                        btn.addEventListener('click', () => alert("Il conducente non ha un username Telegram pubblico salvato."));
+                        card.append(btn);
                     }
 
-                    card.innerHTML = `
-                        <div class="ride-header">🚗 ${r.departure_city} (${r.departure_province}) ➔ ${r.destination_city} (${r.destination_province})</div>
-                        <div class="ride-info-row">
-                            <span>📅 ${r.departure_time}</span>
-                            <span style="background: #e8f4fd; color: #2481cc; padding: 2px 8px; border-radius: 6px; font-weight: bold;">💺 ${r.available_seats} posti</span>
-                        </div>
-                        <div class="ride-info-row" style="color: #666; font-size: 12px;">
-                            <span>👤 Conducente: <b>${r.driver_name}</b> (${r.driver_university})</span>
-                        </div>
-                        <div class="ride-payment-row">
-                            💳 Metodi accettati: ${r.driver_payment}
-                        </div>
-                        ${contactButtonHtml}
-                    `;
-                    resultsContainer.appendChild(card);
+                    container.append(card);
                 });
-            })
-            .catch(err => {
+            } catch (err) {
                 console.error("Errore ricerca", err);
-            });
-        }
-
-        function logout() {
-            localStorage.removeItem("unicarshare_local_id");
-            location.reload();
+                container.textContent = "";
+                container.append(el('p', { style: "text-align: center; color: red; font-size: 13px;", text: err.message }));
+            }
         }
     </script>
 </body>
