@@ -1,5 +1,6 @@
 import os
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # Legge 'DATABASE_URL' (impostata su Render), altrimenti usa SQLite locale per i test sul PC.
@@ -20,7 +21,12 @@ if DATABASE_URL.startswith("postgresql://"):
 if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 else:
-    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+    url = make_url(DATABASE_URL)
+    connect_args = {}
+    # Connessione al database SEMPRE cifrata (TLS), salvo database locale o sslmode già scelto nell'URL.
+    if "sslmode" not in url.query and url.host not in (None, "", "localhost", "127.0.0.1", "::1"):
+        connect_args["sslmode"] = "require"
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True, connect_args=connect_args)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()

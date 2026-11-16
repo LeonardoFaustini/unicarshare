@@ -7,6 +7,8 @@ import hashlib
 import secrets
 import datetime
 import unicodedata
+import threading
+import collections
 import urllib.request
 import urllib.error
 from typing import Literal
@@ -37,10 +39,34 @@ if not DEV_MODE and not BOT_TOKEN:
 
 ROME = ZoneInfo("Europe/Rome")
 
-ALLOWED_EMAIL_DOMAINS = {
-    "studenti.unitn.it", "unitn.it",
-    "studenti.univr.it", "univr.it",
-    "studenti.unipd.it", "unipd.it",
+# Allowlist università (dominio base -> nome). Vale anche per i sottodomini (studenti., student., stud., mail. ...):
+# "studenti.unitn.it" passa perché finisce con ".unitn.it"; "evil-unitn.it" o "unitn.it.evil.com" NO.
+UNIVERSITIES = {
+    "unitn.it": "Università di Trento",
+    "univr.it": "Università di Verona",
+    "unipd.it": "Università di Padova",
+    "unife.it": "Università di Ferrara",
+    "units.it": "Università di Trieste",
+    "unibo.it": "Università di Bologna",
+    "unimi.it": "Università di Milano",
+    "polimi.it": "Politecnico di Milano",
+    "unimib.it": "Università di Milano-Bicocca",
+    "unipv.it": "Università di Pavia",
+    "unibs.it": "Università di Brescia",
+    "unibg.it": "Università di Bergamo",
+    "unive.it": "Università Ca' Foscari Venezia",
+    "iuav.it": "Università IUAV di Venezia",
+    "uniud.it": "Università di Udine",
+    "unipr.it": "Università di Parma",
+    "unimore.it": "Università di Modena e Reggio Emilia",
+    "unito.it": "Università di Torino",
+    "polito.it": "Politecnico di Torino",
+    "unige.it": "Università di Genova",
+    "unibz.it": "Libera Università di Bolzano",
+    "unicatt.it": "Università Cattolica del Sacro Cuore",
+    "unibocconi.it": "Università Bocconi",
+    "uninsubria.it": "Università dell'Insubria",
+    "sissa.it": "SISSA Trieste",
 }
 PAYMENT_METHODS = {
     "Contanti", "Revolut", "Satispay", "PayPal",
@@ -54,6 +80,12 @@ INITDATA_MAX_AGE = 24 * 3600          # secondi: initData più vecchi di 24h ven
 MAX_ACTIVE_RIDES_PER_USER = 10
 MAX_RESULTS = 50
 MAX_NOTIFY_PER_RIDE = 200             # tetto di destinatari per ogni nuovo passaggio
+SEARCH_LIMIT = (30, 60)               # max 30 ricerche ogni 60 secondi per utente
+REGISTER_EMAIL_LIMIT = (3, 3600)      # max 3 codici all'ora verso la stessa casella
+MAX_REPORTS_PER_DAY = 5
+REPORT_REASONS = ("Comportamento scorretto", "Non si è presentato", "Profilo falso o sospetto", "Altro")
+# (facoltativo) il tuo ID Telegram numerico: riceverai un messaggio per ogni segnalazione.
+ADMIN_TELEGRAM_ID = os.getenv("ADMIN_TELEGRAM_ID", "").strip()
 
 # URL pubblico della Mini App (es. https://unicarshare.onrender.com): se impostato, la notifica
 # contiene il pulsante "Apri UniCarShare".
@@ -63,10 +95,11 @@ DAYS_IT = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"
 
 # Whitelist di caratteri: lettere (anche accentate), cifre, spazio, punto, apostrofo, trattino.
 # Niente < > " & ecc. => niente HTML dentro nomi e città.
-NAME_RE = re.compile(r"^[\w .'’\-]{2,80}$")
 CITY_RE = re.compile(r"^[\w .'’\-]{1,60}$")
 PROV_RE = re.compile(r"^[A-Za-z]{2}$")
-EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]{1,64}@([A-Za-z0-9.\-]{1,190})$")
+LOCAL_RAW_RE = re.compile(r"^[a-z0-9._+\-]{1,64}$")          # parte prima della @, come scritta
+LOCAL_RE = re.compile(r"^[a-z0-9][a-z0-9._\-]{0,63}$")        # dopo aver tolto +alias
+LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?$")
 TG_USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{5,32}$")
 
 
@@ -91,6 +124,83 @@ def days_to_list(csv: str) -> list:
     return [int(d) for d in (csv or "").split(",") if d.strip().isdigit()]
 
 
+def university_for(domain: str):
+    for base, name in UNIVERSITIES.items():
+        if domain == base or domain.endswith("." + base):
+            return name
+    return None
+
+
+def normalize_email(raw: str):
+    """Valida con whitelist RIGIDA e normalizza. Ritorna (email_canonica, università, nome_da_email).
+    Solo ASCII; la parte locale ammette solo [a-z0-9._+-]; l'eventuale +alias viene tolto (una casella = un account);
+    il dominio deve essere nell'allowlist. Qualunque altro carattere (apici, <, >, spazi, virgolette...) => rifiutato."""
+    v = (raw or "").strip()
+    if not v.isascii() or len(v) > 254 or v.count("@") != 1:   # isascii PRIMA di lower(): es. U+212A diventa 'k'
+        raise ValueError("Email non valida.")
+    v = v.lower()
+    local_raw, domain = v.split("@")
+    if not LOCAL_RAW_RE.match(local_raw):
+        raise ValueError("Email non valida.")
+    local = local_raw.split("+", 1)[0]
+    if not LOCAL_RE.match(local) or ".." in local:
+        raise ValueError("Email non valida.")
+    labels = domain.split(".")
+    if len(domain) > 190 or len(labels) < 2 or not all(LABEL_RE.match(l) for l in labels):
+        raise ValueError("Email non valida.")
+    if DEV_MODE and local.startswith("test_"):
+        return f"{local}@{domain}", "Università di test (DEV)", name_from_local(local)
+    uni = university_for(domain)
+    if not uni:
+        raise ValueError("Usa la tua email universitaria di un ateneo supportato.")
+    return f"{local}@{domain}", uni, name_from_local(local)
+
+
+def name_from_local(local: str) -> str:
+    """mario.rossi -> 'Mario Rossi' (solo lettere, parole di almeno 2 caratteri)."""
+    toks = []
+    for t in re.split(r"[._\-]+", local):
+        t = re.sub(r"[^a-z]", "", t)
+        if len(t) >= 2:
+            toks.append(t.capitalize())
+    return " ".join(toks)[:80] or "Studente"
+
+
+def display_name(full_name: str) -> str:
+    """Quello che vedono gli altri utenti: nome + iniziale del cognome ('Mario R.')."""
+    parts = (full_name or "").split()
+    if len(parts) > 1:
+        return f"{parts[0]} {parts[-1][0]}."
+    return parts[0] if parts else "Studente"
+
+
+def otp_hash(telegram_id: str, code: str) -> str:
+    """Nel DB non c'è mai il codice in chiaro, solo questo HMAC."""
+    key = (BOT_TOKEN or "dev-only-key").encode()
+    return hmac.new(key, f"{telegram_id}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+# Rate limit in memoria (finestra scorrevole). Con un solo worker (Render free) basta.
+_rl_lock = threading.Lock()
+_rl_hits: dict = {}
+
+
+def rate_limit(key: str, limit: int, window: int):
+    now = time.monotonic()
+    with _rl_lock:
+        dq = _rl_hits.setdefault(key, collections.deque())
+        while dq and now - dq[0] > window:
+            dq.popleft()
+        if len(dq) >= limit:
+            retry = int(window - (now - dq[0])) + 1
+            raise HTTPException(status_code=429, detail="Troppe richieste. Riprova tra poco.",
+                                headers={"Retry-After": str(retry)})
+        dq.append(now)
+        if len(_rl_hits) > 5000:   # pulizia chiavi vecchie
+            for k in [k for k, d in _rl_hits.items() if not d or now - d[-1] > 86400]:
+                _rl_hits.pop(k, None)
+
+
 # --------------------------------------------------------------------------
 # DATABASE
 # --------------------------------------------------------------------------
@@ -109,6 +219,9 @@ def ensure_columns():
             conn.execute(text("ALTER TABLE users ADD COLUMN notify_outbound_days VARCHAR NOT NULL DEFAULT ''"))
         if "notify_return_days" not in existing:
             conn.execute(text("ALTER TABLE users ADD COLUMN notify_return_days VARCHAR NOT NULL DEFAULT ''"))
+        ride_cols = {c["name"] for c in inspect(database.engine).get_columns("rides")}
+        if "is_full" not in ride_cols:
+            conn.execute(text("ALTER TABLE rides ADD COLUMN is_full BOOLEAN NOT NULL DEFAULT FALSE"))
 
 
 ensure_columns()
@@ -214,30 +327,12 @@ def _clean_payments(v: list) -> list:
 
 
 class RegisterIn(BaseModel):
-    full_name: str
-    university: Literal["Università di Trento", "Università di Verona", "Università di Padova", "Altra Università"]
     email: str
-
-    @field_validator("full_name")
-    @classmethod
-    def _name(cls, v):
-        v = " ".join(v.split())
-        if not NAME_RE.match(v):
-            raise ValueError("Nome non valido.")
-        return v
 
     @field_validator("email")
     @classmethod
     def _email(cls, v):
-        v = v.strip().lower()
-        m = EMAIL_RE.match(v)
-        if not m:
-            raise ValueError("Email non valida.")
-        if DEV_MODE and v.startswith("test_"):
-            return v
-        if m.group(1) not in ALLOWED_EMAIL_DOMAINS:
-            raise ValueError("Dominio email non valido o non istituzionale.")
-        return v
+        return normalize_email(v)[0]
 
 
 class OtpIn(BaseModel):
@@ -314,6 +409,26 @@ class RideIn(BaseModel):
     @classmethod
     def _pay(cls, v):
         return _clean_payments(v)
+
+
+class FullIn(BaseModel):
+    full: bool
+
+
+class ReportIn(BaseModel):
+    ride_id: int = Field(ge=1)
+    reason: Literal["Comportamento scorretto", "Non si è presentato", "Profilo falso o sospetto", "Altro"]
+    note: str = Field(default="", max_length=600)
+
+    @field_validator("note")
+    @classmethod
+    def _note(cls, v):
+        v = " ".join("".join(ch for ch in v if ch.isprintable()).split())
+        return v[:300]
+
+
+class DeleteAccountIn(BaseModel):
+    confirm: Literal[True]
 
 
 # --------------------------------------------------------------------------
@@ -454,6 +569,37 @@ def health_check():
     return {"status": "ok"}
 
 
+@app.api_route("/keepalive", methods=["GET", "HEAD"])
+def keepalive(db: Session = Depends(database.get_db)):
+    """Tocca davvero il database (SELECT 1): chiamato ogni giorno da GitHub Actions evita la pausa di Supabase."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        raise HTTPException(status_code=503, detail="db non raggiungibile")
+    return {"status": "ok"}
+
+
+def _ride_payload(r: models.Ride) -> dict:
+    return {
+        "id": r.id,
+        "departure_city": r.departure_city,
+        "departure_province": r.departure_province,
+        "destination_city": r.destination_city,
+        "destination_province": r.destination_province,
+        "departure_time": r.departure_time.strftime("%d/%m/%Y alle %H:%M"),
+        "available_seats": r.available_seats,
+        "payment_method": r.payment_method or "Contanti",
+    }
+
+
+def _own_ride(db: Session, user: models.User, ride_id: int) -> models.Ride:
+    """Passaggio dell'utente loggato. Se non esiste O non è suo: stesso 404 (non si rivela l'esistenza)."""
+    ride = db.query(models.Ride).filter(models.Ride.id == ride_id, models.Ride.driver_id == user.id).first()
+    if not ride:
+        raise HTTPException(status_code=404, detail="Passaggio non trovato.")
+    return ride
+
+
 @app.get("/api/me")
 def me(identity: dict = Depends(tg_identity), db: Session = Depends(database.get_db)):
     user = db.query(models.User).filter(models.User.telegram_id == identity["id"]).first()
@@ -463,6 +609,7 @@ def me(identity: dict = Depends(tg_identity), db: Session = Depends(database.get
         "registered": True,
         "verified": bool(user.is_verified),
         "full_name": user.full_name,
+        "email": user.university_email,
         "university": user.university,
         "home_city": user.home_city or "",
         "study_city": user.study_city or "",
@@ -479,15 +626,20 @@ def register_user(
     db: Session = Depends(database.get_db),
 ):
     now = utcnow()
+    email, university, name = normalize_email(data.email)   # già validata dal modello: qui si ricavano i dati
     user = db.query(models.User).filter(models.User.telegram_id == identity["id"]).first()
 
-    # Anti-spam: un solo invio di codice al minuto per utente.
+    if user and user.is_verified:
+        raise HTTPException(status_code=409, detail="Sei già registrato.")
+
+    # Anti-spam: un solo invio di codice al minuto per utente, max 3/ora verso la stessa casella.
     if user and user.otp_sent_at and now - user.otp_sent_at < OTP_RESEND_COOLDOWN:
         raise HTTPException(status_code=429, detail="Attendi un minuto prima di richiedere un nuovo codice.")
+    rate_limit(f"reg-email:{email}", *REGISTER_EMAIL_LIMIT)
 
     # Email già usata da un altro account?
     other = db.query(models.User).filter(
-        models.User.university_email == data.email,
+        models.User.university_email == email,
         models.User.telegram_id != identity["id"],
     ).first()
     if other:
@@ -498,11 +650,11 @@ def register_user(
 
     otp_code = f"{secrets.randbelow(900000) + 100000}"  # CSPRNG, 6 cifre
     values = dict(
-        full_name=data.full_name,
-        university=data.university,
-        university_email=data.email,
+        full_name=name,
+        university=university,
+        university_email=email,
         telegram_username=identity["username"],
-        otp_code=otp_code,
+        otp_code=otp_hash(identity["id"], otp_code),
         otp_expires_at=now + OTP_TTL,
         otp_sent_at=now,
         otp_attempts=0,
@@ -520,7 +672,7 @@ def register_user(
         db.rollback()
         raise HTTPException(status_code=409, detail="Registrazione non riuscita: email già in uso.")
 
-    if not send_email_otp(data.email, otp_code):
+    if not send_email_otp(email, otp_code):
         raise HTTPException(status_code=503, detail="Impossibile inviare l'email di verifica. Riprova più tardi.")
     return {"message": "Codice inviato alla tua email universitaria!"}
 
@@ -549,7 +701,7 @@ def verify_otp(
         raise HTTPException(status_code=400, detail="Nessun codice attivo: richiedine uno nuovo.")
     if utcnow() > user.otp_expires_at:
         raise HTTPException(status_code=400, detail="Codice OTP scaduto.")
-    if not hmac.compare_digest(user.otp_code.encode(), data.otp.encode()):
+    if not hmac.compare_digest(user.otp_code.encode(), otp_hash(user.telegram_id, data.otp).encode()):
         raise HTTPException(status_code=400, detail="Codice OTP errato.")
 
     user.is_verified = True
@@ -573,6 +725,23 @@ def update_profile(
     user.notify_return_days = ",".join(str(d) for d in data.notify_return_days)
     db.commit()
     return {"success": True, "message": "Profilo aggiornato con successo!"}
+
+
+@app.post("/api/delete-account")
+def delete_account(
+    data: DeleteAccountIn,
+    user: models.User = Depends(get_verified_user),
+    db: Session = Depends(database.get_db),
+):
+    """Cancella l'account e tutti i dati collegati (passaggi e segnalazioni che lo riguardano)."""
+    uid = user.id
+    db.query(models.Ride).filter(models.Ride.driver_id == uid).delete(synchronize_session=False)
+    db.query(models.Report).filter(
+        or_(models.Report.reporter_id == uid, models.Report.reported_id == uid)
+    ).delete(synchronize_session=False)
+    db.query(models.User).filter(models.User.id == uid).delete(synchronize_session=False)
+    db.commit()
+    return {"success": True, "message": "Account eliminato."}
 
 
 @app.post("/api/create-ride")
@@ -615,6 +784,66 @@ def create_ride(
     return {"success": True, "message": "Passaggio pubblicato con successo!"}
 
 
+@app.get("/api/my-rides")
+def my_rides(user: models.User = Depends(get_verified_user), db: Session = Depends(database.get_db)):
+    rows = (
+        db.query(models.Ride)
+        .filter(models.Ride.driver_id == user.id, models.Ride.departure_time >= now_rome())
+        .order_by(models.Ride.departure_time)
+        .limit(MAX_ACTIVE_RIDES_PER_USER * 3)
+        .all()
+    )
+    out = []
+    for r in rows:
+        d = _ride_payload(r)
+        d["is_full"] = bool(r.is_full)
+        d["departure_iso"] = r.departure_time.strftime("%Y-%m-%dT%H:%M")   # per il form di modifica
+        d["payment_methods"] = [m.strip() for m in (r.payment_method or "Contanti").split(",") if m.strip()]
+        out.append(d)
+    return out
+
+
+@app.put("/api/rides/{ride_id}")
+def update_ride(
+    ride_id: int,
+    data: RideIn,
+    user: models.User = Depends(get_verified_user),
+    db: Session = Depends(database.get_db),
+):
+    ride = _own_ride(db, user, ride_id)
+    ride.departure_city = data.departure_city
+    ride.departure_province = data.departure_province
+    ride.destination_city = data.destination_city
+    ride.destination_province = data.destination_province
+    ride.departure_time = data.departure_time
+    ride.available_seats = data.available_seats
+    ride.payment_method = ", ".join(data.payment_methods)
+    db.commit()
+    return {"success": True, "message": "Passaggio aggiornato!"}
+
+
+@app.delete("/api/rides/{ride_id}")
+def delete_ride(ride_id: int, user: models.User = Depends(get_verified_user), db: Session = Depends(database.get_db)):
+    ride = _own_ride(db, user, ride_id)
+    db.delete(ride)
+    db.commit()
+    return {"success": True, "message": "Passaggio eliminato."}
+
+
+@app.post("/api/rides/{ride_id}/full")
+def set_ride_full(
+    ride_id: int,
+    data: FullIn,
+    user: models.User = Depends(get_verified_user),
+    db: Session = Depends(database.get_db),
+):
+    ride = _own_ride(db, user, ride_id)
+    ride.is_full = data.full
+    db.commit()
+    return {"success": True, "is_full": data.full,
+            "message": "Passaggio segnato come pieno." if data.full else "Passaggio di nuovo disponibile."}
+
+
 @app.get("/api/search-rides")
 def search_rides(
     departure_prov: str = Query(pattern=r"^[A-Za-z]{2}$"),
@@ -622,6 +851,7 @@ def search_rides(
     user: models.User = Depends(get_verified_user),
     db: Session = Depends(database.get_db),
 ):
+    rate_limit(f"search:{user.id}", *SEARCH_LIMIT)
     # Confronto di uguaglianza su valori validati (niente LIKE con wildcard % _ controllate dall'utente).
     rows = (
         db.query(models.Ride, models.User)
@@ -630,6 +860,7 @@ def search_rides(
             models.Ride.departure_province == departure_prov.upper(),
             models.Ride.destination_province == destination_prov.upper(),
             models.Ride.departure_time >= now_rome(),
+            models.Ride.is_full == False,  # noqa: E712
         )
         .order_by(models.Ride.departure_time)
         .limit(MAX_RESULTS)
@@ -638,26 +869,66 @@ def search_rides(
 
     results = []
     for r, driver in rows:
-        parts = (driver.full_name or "").split()
-        if len(parts) > 1:
-            safe_name = f"{parts[0]} {parts[1][0]}."
-        elif parts:
-            safe_name = parts[0]
-        else:
-            safe_name = "Studente Uni"
-
         tg_user = driver.telegram_username
-        results.append({
-            "id": r.id,
-            "departure_city": r.departure_city,
-            "departure_province": r.departure_province,
-            "destination_city": r.destination_city,
-            "destination_province": r.destination_province,
-            "departure_time": r.departure_time.strftime("%d/%m/%Y alle %H:%M"),
-            "available_seats": r.available_seats,
-            "driver_name": safe_name,
+        d = _ride_payload(r)
+        d.update({
+            "driver_name": display_name(driver.full_name),
             "driver_university": driver.university,
-            "payment_method": r.payment_method or "Contanti",
             "driver_telegram": tg_user if tg_user and TG_USERNAME_RE.match(tg_user) else None,
+            "is_mine": driver.id == user.id,
         })
+        results.append(d)
     return results
+
+
+def notify_admin_report(text_msg: str):
+    if ADMIN_TELEGRAM_ID:
+        try:
+            send_telegram_message(ADMIN_TELEGRAM_ID, text_msg)
+        except Exception as e:
+            print(f"[ERRORE NOTIFICA ADMIN] {type(e).__name__}")
+
+
+@app.post("/api/report")
+def report_user(
+    data: ReportIn,
+    background: BackgroundTasks,
+    user: models.User = Depends(get_verified_user),
+    db: Session = Depends(database.get_db),
+):
+    """Segnala il conducente di un passaggio (l'app non sa chi sale: si parte dal passaggio che hai visto)."""
+    ride = db.query(models.Ride).filter(models.Ride.id == data.ride_id).first()
+    if not ride:
+        raise HTTPException(status_code=404, detail="Passaggio non trovato.")
+    if ride.driver_id == user.id:
+        raise HTTPException(status_code=400, detail="Non puoi segnalare te stesso.")
+
+    since = utcnow() - datetime.timedelta(hours=24)
+    recent = db.query(func.count(models.Report.id)).filter(
+        models.Report.reporter_id == user.id, models.Report.created_at >= since).scalar()
+    if recent >= MAX_REPORTS_PER_DAY:
+        raise HTTPException(status_code=429, detail="Hai raggiunto il limite di segnalazioni giornaliere.")
+
+    reported = db.query(models.User).filter(models.User.id == ride.driver_id).first()
+    if not reported:
+        raise HTTPException(status_code=404, detail="Passaggio non trovato.")
+    dup = db.query(models.Report).filter(
+        models.Report.reporter_id == user.id, models.Report.reported_id == reported.id).first()
+    if dup:
+        raise HTTPException(status_code=409, detail="Hai già segnalato questo utente.")
+
+    db.add(models.Report(reporter_id=user.id, reported_id=reported.id, ride_id=ride.id,
+                         reason=data.reason, note=data.note))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Hai già segnalato questo utente.")
+
+    total = db.query(func.count(models.Report.id)).filter(models.Report.reported_id == reported.id).scalar()
+    background.add_task(notify_admin_report, (
+        f"⚠️ Nuova segnalazione\nUtente: {reported.full_name} · {reported.university_email}"
+        f" · @{reported.telegram_username or '-'}\nMotivo: {data.reason}\nNota: {data.note or '-'}\n"
+        f"Segnalazioni totali su di lui: {total}"
+    ))
+    return {"success": True, "message": "Segnalazione inviata. Grazie!"}

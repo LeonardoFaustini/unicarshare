@@ -222,18 +222,9 @@
         <!-- 2. REGISTRAZIONE -->
         <div id="registerSection" class="card hidden">
             <h3>Crea Account</h3>
-            <p style="font-size: 13px; color: #666;">Inserisci i tuoi dati per iniziare.</p>
-            <label for="fullName">Nome e Cognome</label>
-            <input type="text" id="fullName" placeholder="es. Mario Rossi">
-            <label for="university">Università</label>
-            <select id="university">
-                <option value="Università di Trento">Università di Trento (UniTN)</option>
-                <option value="Università di Verona">Università di Verona (UniVR)</option>
-                <option value="Università di Padova">Università di Padova (UniPD)</option>
-                <option value="Altra Università">Altra Università</option>
-            </select>
+            <p style="font-size: 13px; color: #666;">Inserisci la tua email universitaria: ti mandiamo un codice di verifica. Nome e ateneo vengono ricavati dall'email.</p>
             <label for="email">Email Istituzionale</label>
-            <input type="email" id="email" placeholder="nome.cognome@studenti.unitn.it">
+            <input type="email" id="email" placeholder="nome.cognome@studenti.unitn.it" maxlength="254" autocomplete="email">
             <button onclick="register()">Invia Codice OTP</button>
             <p id="regResult" style="text-align: center; margin-top: 10px; font-size: 14px; font-weight: bold;"></p>
         </div>
@@ -258,6 +249,7 @@
             <hr style="border: 0; border-top: 1px solid #eee; margin: 15px 0;">
             <button onclick="showCreateRide()" style="background-color: #2ecc71; margin-top: 5px;">🚗 Offri un Passaggio</button>
             <button onclick="showSearchRide()" style="background-color: #e67e22; margin-top: 10px;">🔍 Cerca un Passaggio</button>
+            <button onclick="showMyRides()" style="margin-top: 10px; background-color: #8e44ad;">📋 I miei passaggi</button>
             <button onclick="showProfileSettings()" class="secondary-btn" style="margin-top: 10px; background-color: #34495e;">⚙️ Impostazioni Profilo</button>
         </div>
 
@@ -289,12 +281,14 @@
 
             <button onclick="saveProfile()">Salva Preferenze</button>
             <button onclick="showDashboard()" class="secondary-btn" style="margin-top: 8px;">Indietro</button>
+            <button onclick="deleteAccount()" style="margin-top: 18px; background-color: #c0392b;">🗑️ Elimina il mio account</button>
+            <p class="hint">Cancella subito email, profilo, passaggi e segnalazioni collegate. Non si può annullare.</p>
             <p id="profileResult" style="text-align: center; margin-top: 10px; font-size: 14px; font-weight: bold;"></p>
         </div>
 
         <!-- 6. CREA VIAGGIO -->
         <div id="createRideSection" class="card hidden">
-            <h3>Offri un Passaggio</h3>
+            <h3 id="rideFormTitle">Offri un Passaggio</h3>
             <p style="font-size: 13px; color: #666;">Specifica comune e provincia per facilitare l'incontro.</p>
 
             <div class="row-group">
@@ -343,7 +337,7 @@
             </div>
 
             <button id="createRideBtn" onclick="createRide()" style="background-color: #2ecc71;">Pubblica Passaggio</button>
-            <button onclick="showDashboard()" class="secondary-btn" style="margin-top: 8px;">Indietro</button>
+            <button onclick="cancelRideForm()" class="secondary-btn" style="margin-top: 8px;">Indietro</button>
             <p id="createRideResult" style="text-align: center; margin-top: 10px; font-size: 14px; font-weight: bold;"></p>
         </div>
 
@@ -364,6 +358,33 @@
             <div id="searchResults" style="margin-top: 15px; max-height: 280px; overflow-y: auto;"></div>
         </div>
 
+        <!-- 8. I MIEI PASSAGGI -->
+        <div id="myRidesSection" class="card hidden">
+            <h3>I miei passaggi</h3>
+            <p class="hint">Qui puoi modificare, eliminare o segnare come "pieno" i passaggi che hai offerto. Un passaggio pieno non compare più nelle ricerche.</p>
+            <div id="myRidesList"></div>
+            <button onclick="showDashboard()" class="secondary-btn" style="margin-top: 8px;">Indietro</button>
+            <p id="myRidesResult" style="text-align: center; margin-top: 10px; font-size: 14px; font-weight: bold;"></p>
+        </div>
+
+        <!-- 9. SEGNALA UTENTE -->
+        <div id="reportSection" class="card hidden">
+            <h3>Segnala utente</h3>
+            <p id="reportWho" style="font-size: 13px; color: #666;"></p>
+            <label for="reportReason">Motivo</label>
+            <select id="reportReason">
+                <option>Comportamento scorretto</option>
+                <option>Non si è presentato</option>
+                <option>Profilo falso o sospetto</option>
+                <option>Altro</option>
+            </select>
+            <label for="reportNote">Dettagli (facoltativo, max 300 caratteri)</label>
+            <textarea id="reportNote" maxlength="300" rows="4" style="width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-family: inherit;"></textarea>
+            <button onclick="sendReport()" style="background-color: #c0392b;">Invia segnalazione</button>
+            <button onclick="show('searchRideSection')" class="secondary-btn" style="margin-top: 8px;">Annulla</button>
+            <p id="reportResult" style="text-align: center; margin-top: 10px; font-size: 14px; font-weight: bold;"></p>
+        </div>
+
         <!-- ERRORE DI ACCESSO -->
         <div id="authErrorSection" class="card hidden">
             <h3>Accesso non riuscito</h3>
@@ -382,7 +403,10 @@
             <button class="modal-close" onclick="closeModal()">&times;</button>
             <h3>Note Legali e Termini d'Uso</h3>
             <p><b>1. Natura del Servizio:</b> UniCarShare è una piattaforma software indipendente, creata da studenti a scopo di supporto comunitario, e <u>non è in alcun modo affiliata, sponsorizzata o gestita dagli Atenei</u> universitari.</p>
-            <p><b>2. Privacy e Sicurezza dei Dati:</b> La registrazione richiede un'email istituzionale per validare l'appartenenza all'ateneo in modo sicuro. I dati personali sono trattati nel rispetto della privacy: nelle ricerche pubbliche i nomi vengono mostrati in forma protetta (es. nome e iniziale del cognome) e il contatto avviene direttamente tramite chat Telegram. Le comunicazioni e le transazioni avvengono esclusivamente a titolo privato tra gli studenti.</p>
+            <p><b>2. Privacy e Sicurezza dei Dati:</b> La registrazione richiede un'email istituzionale di un ateneo supportato, per validare l'appartenenza all'università. Salviamo solo: email universitaria, nome ricavato dall'email, ateneo, ID e username Telegram, le tue preferenze (città, pagamenti, avvisi) e i passaggi che offri. <u>Non salviamo password.</u> Il codice di verifica è conservato solo come hash e scade in 10 minuti. Nelle ricerche gli altri utenti vedono nome e iniziale del cognome, ateneo, passaggio e il tuo username Telegram; il contatto avviene direttamente su Telegram. L'email non è mai mostrata agli altri utenti.</p>
+            <p><b>2-bis. Servizi gratuiti utilizzati:</b> l'app gira su <b>Render</b> (hosting, piano gratuito), i dati sono salvati su <b>Supabase</b> (database PostgreSQL, piano gratuito, regione UE – Irlanda), il codice di verifica viene inviato via email con <b>Brevo</b> (piano gratuito) e l'accesso e gli avvisi passano da <b>Telegram</b>. Questi fornitori trattano i dati per nostro conto.</p>
+            <p><b>2-ter. Come sono protetti i dati:</b> le comunicazioni sono cifrate in transito (HTTPS/TLS), compresa la connessione al database. I dati nel database e sull'hosting sono cifrati a riposo dai fornitori (Supabase dichiara AES-256; Render dichiara la cifratura dei dati sensibili a riposo e in transito). L'email non è cifrata a livello di singolo campo: chi gestisce il servizio può leggerla, ad esempio per rispondere a una segnalazione. L'accesso all'app richiede la validazione firmata da Telegram.</p>
+            <p><b>2-quater. Segnalazioni e cancellazione:</b> puoi segnalare un conducente dai risultati di ricerca; le segnalazioni sono viste solo dal gestore. Puoi cancellare in qualsiasi momento il tuo account da "Impostazioni Profilo": vengono eliminati subito i tuoi dati, i tuoi passaggi e le segnalazioni che ti riguardano. Le comunicazioni e le transazioni avvengono esclusivamente a titolo privato tra gli studenti.</p>
             <p><b>3. Limitazione di Responsabilità:</b> Gli sviluppatori e i gestori della piattaforma declinano ogni responsabilità civile e penale per qualsiasi evento, danno, ritardo, controversia o incidente che possa verificarsi prima, durante o dopo i viaggi condivisi tramite il servizio.</p>
             <p><b>4. Assenza di Pagamenti In-App:</b> UniCarShare <u>non gestisce transazioni di denaro</u> né commissioni. Eventuali rimborsi per le spese vive di viaggio avvengono esclusivamente a titolo di accordo privato tra i passeggeri e il conducente.</p>
         </div>
@@ -396,7 +420,7 @@
         const $ = (id) => document.getElementById(id);
 
         const SECTIONS = ['authErrorSection', 'registerSection', 'otpSection', 'dashboardSection',
-                          'profileSection', 'createRideSection', 'searchRideSection'];
+                          'profileSection', 'createRideSection', 'searchRideSection', 'myRidesSection', 'reportSection'];
 
         const DAY_LABELS = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];   // indice = giorno (0 = lunedì)
 
@@ -494,7 +518,7 @@
                 if (!data.verified) return show('otpSection');
 
                 currentUserData = data;
-                $('userGreeting').textContent = `Ciao, ${data.full_name}! 👋`;
+                $('userGreeting').textContent = `Ciao, ${data.full_name}! 👋`;   // nome ricavato dall'email
                 $('userUni').textContent = `Ateneo: ${data.university}`;
                 $('userPaymentPref').textContent = `💳 Metodi accettati: ${data.preferred_payment}`;
 
@@ -527,7 +551,13 @@
         function showDashboard() { show('dashboardSection'); }
         function showProfileSettings() { show('profileSection'); }
 
+        let editingRideId = null;   // null = nuovo passaggio; numero = modifica
+
         function showCreateRide() {
+            editingRideId = null;
+            $('rideFormTitle').textContent = "Offri un Passaggio";
+            $('createRideBtn').textContent = "Pubblica Passaggio";
+            $('createRideResult').textContent = "";
             if (currentUserData.home_city && !$('departureCity').value) {
                 $('departureCity').value = currentUserData.home_city;
             }
@@ -547,15 +577,12 @@
         function closeModal() { $('infoModal').classList.add('hidden'); }
 
         async function register() {
-            const full_name = $('fullName').value.trim();
-            const university = $('university').value;
             const email = $('email').value.trim();
-
-            if (!full_name || !email) {
-                return setMsg('regResult', "Compila tutti i campi!", "red");
+            if (!email) {
+                return setMsg('regResult', "Inserisci la tua email universitaria!", "red");
             }
             try {
-                await api('/api/register', { method: 'POST', body: { full_name, university, email } });
+                await api('/api/register', { method: 'POST', body: { email } });
                 show('otpSection');
             } catch (err) {
                 setMsg('regResult', err.message, "red");
@@ -634,17 +661,18 @@
             setMsg('createRideResult', "Invio del passaggio in corso...", "#888");
 
             try {
-                await api('/api/create-ride', {
-                    method: 'POST',
+                await api(editingRideId ? `/api/rides/${editingRideId}` : '/api/create-ride', {
+                    method: editingRideId ? 'PUT' : 'POST',
                     body: { departure_city, departure_province, destination_city, destination_province,
                             departure_time, available_seats, payment_methods }
                 });
-                setMsg('createRideResult', "Passaggio pubblicato con successo! 🚗", "green");
+                const wasEdit = !!editingRideId;
+                setMsg('createRideResult', wasEdit ? "Passaggio aggiornato! ✅" : "Passaggio pubblicato con successo! 🚗", "green");
                 setTimeout(() => {
                     window.isSubmittingRide = false;
                     btn.disabled = false;
                     btn.textContent = originalBtnText;
-                    showDashboard();
+                    if (wasEdit) { editingRideId = null; showMyRides(); } else { showDashboard(); }
                 }, 1500);
             } catch (err) {
                 window.isSubmittingRide = false;
@@ -662,6 +690,118 @@
             if (text !== undefined) node.textContent = text;
             children.forEach(c => node.append(c));
             return node;
+        }
+
+        // --- I miei passaggi ---
+        function cancelRideForm() {
+            if (editingRideId) { editingRideId = null; showMyRides(); } else { showDashboard(); }
+        }
+
+        async function showMyRides() {
+            show('myRidesSection');
+            setMsg('myRidesResult', "", "#888");
+            const list = $('myRidesList');
+            list.textContent = "Caricamento...";
+            try {
+                const rides = await api('/api/my-rides');
+                list.textContent = "";
+                if (rides.length === 0) {
+                    list.append(el('p', { style: "text-align: center; color: #666; font-size: 13px;", text: "Non hai passaggi attivi." }));
+                    return;
+                }
+                rides.forEach(r => {
+                    const card = el('div', { cls: "ride-result-card" });
+                    card.append(el('div', { cls: "ride-header",
+                        text: `${r.is_full ? '⛔ ' : '🚗 '}${r.departure_city} (${r.departure_province}) ➔ ${r.destination_city} (${r.destination_province})` }));
+                    card.append(el('div', { cls: "ride-info-row" },
+                        el('span', { text: `📅 ${r.departure_time}` }),
+                        el('span', { text: r.is_full ? "PIENO" : `💺 ${r.available_seats} posti` })));
+                    card.append(el('div', { cls: "ride-payment-row", text: `💳 ${r.payment_method}` }));
+
+                    const row = el('div', { style: "display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap;" });
+                    const mk = (label, bg, fn) => {
+                        const b = el('button', { style: `flex: 1; min-width: 90px; padding: 8px; font-size: 13px; background-color: ${bg};`, text: label });
+                        b.addEventListener('click', fn);
+                        row.append(b);
+                    };
+                    mk(r.is_full ? "Riapri" : "Segna pieno", "#e67e22", () => toggleFull(r.id, !r.is_full));
+                    mk("Modifica", "#2481cc", () => editRide(r));
+                    mk("Elimina", "#c0392b", () => removeRide(r.id));
+                    card.append(row);
+                    list.append(card);
+                });
+            } catch (err) {
+                list.textContent = "";
+                setMsg('myRidesResult', err.message, "red");
+            }
+        }
+
+        function confirmAsk(message) {
+            return new Promise(resolve => {
+                if (tg.showConfirm && tg.initData) tg.showConfirm(message, ok => resolve(!!ok));
+                else resolve(window.confirm(message));
+            });
+        }
+
+        async function toggleFull(id, full) {
+            try {
+                await api(`/api/rides/${id}/full`, { method: 'POST', body: { full } });
+                showMyRides();
+            } catch (err) { setMsg('myRidesResult', err.message, "red"); }
+        }
+
+        async function removeRide(id) {
+            if (!(await confirmAsk("Eliminare questo passaggio?"))) return;
+            try {
+                await api(`/api/rides/${id}`, { method: 'DELETE' });
+                showMyRides();
+            } catch (err) { setMsg('myRidesResult', err.message, "red"); }
+        }
+
+        function editRide(r) {
+            editingRideId = r.id;
+            $('rideFormTitle').textContent = "Modifica passaggio";
+            $('createRideBtn').textContent = "Salva modifiche";
+            $('createRideResult').textContent = "";
+            $('departureCity').value = r.departure_city;
+            $('departureProv').value = r.departure_province;
+            $('destinationCity').value = r.destination_city;
+            $('destinationProv').value = r.destination_province;
+            $('departureTime').value = r.departure_iso;
+            $('availableSeats').value = String(Math.min(r.available_seats, 5));
+            document.querySelectorAll('input[name="ridePaymentOpt"]').forEach(cb => {
+                cb.checked = r.payment_methods.includes(cb.value);
+            });
+            show('createRideSection');
+        }
+
+        // --- Segnala utente ---
+        let reportRideId = null;
+        function openReport(rideId, driverName) {
+            reportRideId = rideId;
+            $('reportWho').textContent = `Stai segnalando il conducente ${driverName}. La segnalazione è vista solo dal gestore.`;
+            $('reportNote').value = "";
+            $('reportResult').textContent = "";
+            show('reportSection');
+        }
+
+        async function sendReport() {
+            try {
+                await api('/api/report', { method: 'POST',
+                    body: { ride_id: reportRideId, reason: $('reportReason').value, note: $('reportNote').value.trim() } });
+                setMsg('reportResult', "Segnalazione inviata. Grazie!", "green");
+                setTimeout(() => show('searchRideSection'), 1500);
+            } catch (err) { setMsg('reportResult', err.message, "red"); }
+        }
+
+        // --- Elimina account ---
+        async function deleteAccount() {
+            if (!(await confirmAsk("Eliminare definitivamente il tuo account e tutti i tuoi dati? Non si può annullare."))) return;
+            try {
+                await api('/api/delete-account', { method: 'POST', body: { confirm: true } });
+                setMsg('profileResult', "Account eliminato.", "green");
+                setTimeout(() => location.reload(), 1200);
+            } catch (err) { setMsg('profileResult', err.message, "red"); }
         }
 
         async function searchRides() {
@@ -716,6 +856,13 @@
                         });
                         btn.addEventListener('click', () => alert("Il conducente non ha un username Telegram pubblico salvato."));
                         card.append(btn);
+                    }
+
+                    if (!r.is_mine) {
+                        const rep = el('a', { cls: 'mini-link', style: "display: block; text-align: center; margin-top: 8px; color: #c0392b;",
+                                              text: "🚩 Segnala utente" });
+                        rep.addEventListener('click', () => openReport(r.id, r.driver_name));
+                        card.append(rep);
                     }
 
                     container.append(card);
